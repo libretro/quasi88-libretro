@@ -664,7 +664,8 @@ static bool load_disk_set(const char *path)
    const char *mark = strstr(path_basename(path), "(Disk ");
    size_t at;
    char first;
-   int i;
+   char last;
+   char disk;
 
    if (!mark)
       return false;
@@ -672,18 +673,21 @@ static bool load_disk_set(const char *path)
    first = path[at];
    if ((first != 'A' && first != '1') || (path[at + 1] != ')' && path[at + 1] != ' '))
       return false;
-   strlcpy(name, path, sizeof(name));
+   /* The disk letter is rewritten in place, so it must be in the copy */
+   if (strlcpy(name, path, sizeof(name)) >= sizeof(name))
+      return false;
    name[at] = first + 1;
    if (!filestream_exists(name))
       return false;
 
    retro_disks_append(path);
-   for (i = 1; i < (first == 'A' ? 26 : 9); i++)
+   retro_disks_append(name);
+   last = (first == 'A') ? 'Z' : '9';
+   for (disk = first + 2; disk <= last; disk++)
    {
-      name[at] = first + i;
-      if (!filestream_exists(name))
+      name[at] = disk;
+      if (!filestream_exists(name) || !retro_disks_append(name))
          break;
-      retro_disks_append(name);
    }
    retro_disks_ready();
    return true;
