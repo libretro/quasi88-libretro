@@ -50,8 +50,8 @@ check: $(TEST)
 	cp frame_contract_disk_set.d88 "fc one (Disk 1).d88"
 	./$(TEST) diskset "./fc one (Disk 1).d88" -
 	./$(TEST) diskset "./fc set (Disk B).d88" -
-	printf '# set\r\nfc set (Disk A).d88\r\n\r\nfc missing.d88\nfc set (Disk C).d88\n' > fc.m3u
-	./$(TEST) diskset "./fc.m3u" "fc set (Disk C).d88"
+	printf '# set\r\nfc set (Disk A).d88\r\n\r\nfc missing.d88\n%s/fc set (Disk B).d88\nfc set (Disk C).d88\n' "$(CURDIR)" > fc.m3u
+	./$(TEST) diskset "./fc.m3u" "fc set (Disk B).d88"
 	./$(TEST) diskset "./$$(printf 'p%.0s/' $$(seq 600))fc set (Disk A).d88" -
 	rm -f frame_contract_disk_set.d88 "fc set (Disk "?").d88" "fc two (Disk "?" of 2).d88" "fc one (Disk 1).d88" fc.m3u fc*.srm
 	head -c 8192 /dev/zero > frame_contract_tape.cmt
