@@ -20,6 +20,9 @@
  *         loaded (path, then the name expected in drive 2, or - for
  *         none): drive 1 must hold the image given (for an M3U, a disk)
  *         and drive 2 the one expected
+ *   rom   the main ROM is looked for in the folders named by FC_ASSETS_DIR
+ *         and FC_SYSTEM_DIR: its first byte must be the one given (hex),
+ *         telling which copy was taken
  *   tape  a tape image is loaded (path given as the next argument): the
  *         typed load must run one VSYNC per retro_run, with the core
  *         asking the frontend to fast-forward while the tape is read and
@@ -132,8 +135,12 @@ static bool env_cb(unsigned cmd, void *data)
    switch (cmd)
    {
       case RETRO_ENVIRONMENT_GET_SYSTEM_DIRECTORY:
-      case RETRO_ENVIRONMENT_GET_SAVE_DIRECTORY:
+         *(const char**)data = getenv("FC_SYSTEM_DIR") ? getenv("FC_SYSTEM_DIR") : ".";
+         return true;
       case RETRO_ENVIRONMENT_GET_CORE_ASSETS_DIRECTORY:
+         *(const char**)data = getenv("FC_ASSETS_DIR") ? getenv("FC_ASSETS_DIR") : ".";
+         return true;
+      case RETRO_ENVIRONMENT_GET_SAVE_DIRECTORY:
          *(const char**)data = ".";
          return true;
       case RETRO_ENVIRONMENT_SET_FASTFORWARDING_OVERRIDE:
@@ -584,11 +591,11 @@ int main(int argc, char **argv)
       scenario = argv[1];
    if ((strcmp(scenario, "boot") && strcmp(scenario, "main") && strcmp(scenario, "dual")
          && strcmp(scenario, "input") && strcmp(scenario, "disk") && strcmp(scenario, "tape")
-         && strcmp(scenario, "pcg") && strcmp(scenario, "diskset"))
-         || ((!strcmp(scenario, "disk") || !strcmp(scenario, "tape")) && argc < 3)
+         && strcmp(scenario, "pcg") && strcmp(scenario, "diskset") && strcmp(scenario, "rom"))
+         || ((!strcmp(scenario, "disk") || !strcmp(scenario, "tape") || !strcmp(scenario, "rom")) && argc < 3)
          || (!strcmp(scenario, "diskset") && argc < 4))
    {
-      printf("usage: %s boot|main|dual|input|pcg|disk <image>|diskset <image> <drive 2 name or ->|tape <image>\n", argv[0]);
+      printf("usage: %s boot|main|dual|input|pcg|disk <image>|diskset <image> <drive 2 name or ->|rom <first byte>|tape <image>\n", argv[0]);
       return 2;
    }
 
@@ -599,6 +606,17 @@ int main(int argc, char **argv)
    retro_set_input_poll(poll_cb);
    retro_set_input_state(input_cb);
    retro_init();
+   if (!strcmp(scenario, "rom"))
+   {
+      unsigned want = (unsigned)strtoul(argv[2], NULL, 16);
+
+      ok = main_rom[0] == want;
+      if (!ok)
+         printf("FAIL rom: main ROM starts 0x%02X, expected 0x%02X\n", main_rom[0], want);
+      retro_deinit();
+      printf("%s %s %s\n", ok ? "PASS" : "FAIL", scenario, argv[2]);
+      return ok ? 0 : 1;
+   }
    if (!strcmp(scenario, "disk"))
    {
       struct retro_game_info info;

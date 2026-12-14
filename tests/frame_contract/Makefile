@@ -1,5 +1,5 @@
 # Frame contract, savestate determinism, input-across-load, PCG-8100 sound,
-# disk insertion, disk set and tape loading test, run by hand:
+# disk insertion, disk set, ROM lookup and tape loading test, run by hand:
 #   make check
 # Builds the core, then links the test against the core's own objects.
 # Works on Linux and MSYS2 MINGW64.
@@ -68,6 +68,17 @@ check: $(TEST)
 	./$(TEST) diskset "./fc.m3u" "fc set (Disk B).d88"
 	./$(TEST) diskset "./$$(printf 'p%.0s/' $$(seq 600))fc set (Disk A).d88" -
 	rm -f frame_contract_disk_set.d88 "fc set (Disk "?").d88" "fc two (Disk "?" of 2).d88" "fc one (Disk 1).d88" fc.m3u fc*.srm "fc tag ("* "fc abc ("* "fc lone ("*
+	rm -rf fc_rom && mkdir -p fc_rom/assets fc_rom/system/quasi88
+	head -c 32768 /dev/zero | tr '\000' '\252' > fc_rom/assets/N88.ROM
+	head -c 32768 /dev/zero | tr '\000' '\273' > fc_rom/system/quasi88/n88.rom
+	head -c 32768 /dev/zero | tr '\000' '\314' > fc_rom/system/N88.ROM
+	mkdir fc_rom/system/quasi88/N88.ROM
+	FC_ASSETS_DIR=fc_rom/assets FC_SYSTEM_DIR=fc_rom/system ./$(TEST) rom aa
+	rm fc_rom/assets/N88.ROM
+	FC_ASSETS_DIR=fc_rom/assets FC_SYSTEM_DIR=fc_rom/system ./$(TEST) rom cc
+	rm fc_rom/system/N88.ROM
+	FC_ASSETS_DIR=fc_rom/assets FC_SYSTEM_DIR=fc_rom/system ./$(TEST) rom bb
+	rm -rf fc_rom
 	head -c 8192 /dev/zero > frame_contract_tape.cmt
 	./$(TEST) tape frame_contract_tape.cmt
 	rm -f frame_contract_tape.cmt
