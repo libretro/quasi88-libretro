@@ -37,12 +37,6 @@ void disk_display_message(retro_environment_t cb)
    }
 }
 
-bool is_user_disk(const char *filename)
-{
-   return !(strncmp(path_get_extension(filename), "u88", 3) || 
-      strncmp(path_get_extension(filename), "U88", 3));
-}
-
 void retro_disks_init()
 {
    swap.count   = 0;
@@ -51,27 +45,38 @@ void retro_disks_init()
    swap.state   = DRIVE_NONE;
 }
 
-bool retro_disks_append(const char *new_filename)
+/* The next entry's name buffer, OSD_MAX_FILENAME long, for a name to be
+ * written in place; NULL once the list is full. It joins the list only
+ * when retro_disks_commit() is called. */
+char *retro_disks_slot(void)
 {
    if (swap.count >= MAX_DISK_COUNT)
+      return NULL;
+   return retro_disks[swap.count].filename;
+}
+
+void retro_disks_commit(void)
+{
+   disk_t *new_disk = &retro_disks[swap.count];
+
+   new_disk->basename = path_basename(new_disk->filename);
+   swap.count++;
+
+   if (swap.count == 1)
+      swap.index_a = 0;
+   else if (swap.count == 2)
+      swap.index_b = 1;
+}
+
+bool retro_disks_append(const char *new_filename)
+{
+   char *slot = retro_disks_slot();
+
+   if (!slot)
       return false;
-   else
-   {
-      disk_t *new_disk = &retro_disks[swap.count];
-
-      strncpy(new_disk->filename, new_filename, OSD_MAX_FILENAME);
-      new_disk->drive_index = DRIVE_NONE;
-      new_disk->is_user_disk = is_user_disk(new_filename);
-      strncpy(new_disk->basename, path_basename(new_filename), OSD_MAX_FILENAME);
-      swap.count++;
-
-      if (swap.count == 1)
-         swap.index_a = 0;
-      else if (swap.count == 2)
-         swap.index_b = 1;
-
-      return true;
-   }
+   strlcpy(slot, new_filename, OSD_MAX_FILENAME);
+   retro_disks_commit();
+   return true;
 }
 
 void retro_disks_start(retro_environment_t cb, bool is_first_drive)
@@ -136,10 +141,7 @@ void retro_disks_set(retro_environment_t cb)
       if (!quasi88_disk_insert(swap.state, retro_disks[index].filename, 0, 0))
          snprintf(msg, sizeof(msg), "Drive %c: Error! (%s)", drive_id, retro_disks[index].filename);
       else
-      {
          snprintf(msg, sizeof(msg), "Drive %c: %s set.", drive_id, retro_disks[index].basename);
-         retro_disks[index].drive_index = swap.state;
-      }
    }
    else
    {

@@ -8,14 +8,10 @@
 
 typedef struct disk_t
 {
-   char basename[OSD_MAX_FILENAME];
    char filename[OSD_MAX_FILENAME];
 
-   /* Which drive is this disk inserted into? */
-   int8_t drive_index;
-
-   /* Is this an arbitrary data disk for saving? */
-   bool   is_user_disk;
+   /* Points into filename: the name shown when the disk is swapped */
+   const char *basename;
 } disk_t;
 
 typedef struct drive_swap_t
@@ -33,6 +29,8 @@ typedef struct drive_swap_t
 
 void retro_disks_init  ();
 bool retro_disks_append(const char *new_filename);
+char *retro_disks_slot  (void);
+void retro_disks_commit (void);
 void retro_disks_cycle (retro_environment_t cb, bool right);
 void retro_disks_ready ();
 void retro_disks_set   (retro_environment_t cb);
