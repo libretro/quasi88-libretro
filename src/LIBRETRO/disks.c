@@ -110,10 +110,7 @@ void retro_disks_cycle(retro_environment_t cb, bool right)
 
 void retro_disks_ready()
 {
-   uint8_t i;
-
-   for (i = 2; i < swap.count; i++)
-      quasi88_disk_insert(DRIVE_1, retro_disks[i].filename, i - 1, 0);
+   /* Only the first two go in; the rest wait in the list to be swapped */
    if (swap.count > 0)
       quasi88_disk_insert(DRIVE_1, retro_disks[0].filename, 0, 0);
    if (swap.count > 1)
