@@ -1198,51 +1198,44 @@ void retro_reset(void)
 static bool load_m3u(const char *filename)
 {
    /* Entries are tried relative to the M3U's folder first */
-   int dir_len = (int)(path_basename(filename) - filename);
-   char line[OSD_MAX_FILENAME];
-   char *search_char;
+   size_t dir_len = (size_t)(path_basename(filename) - filename);
    uint8_t loaded_disks = 0;
    OSD_FILE *playlist_file;
+   char *name;
 
    playlist_file = osd_fopen(0, filename, "r");
    /* Couldn't open the specified M3U */
    if (!playlist_file)
       return false;
 
-   while (osd_fgets(line, sizeof(line), playlist_file))
+   /* Each line is read straight into the disk list's next entry and turned
+    * into a path there */
+   while ((name = retro_disks_slot()) && osd_fgets(name, OSD_MAX_FILENAME, playlist_file))
    {
-      char *name;
+      size_t len = strcspn(name, "\r\n");
 
-      /* Commented line */
-      if (line[0] == '#')
+      name[len] = '\0';
+      /* Commented or blank line */
+      if (name[0] == '#' || len == 0)
          continue;
-
-      /* Find and replace line breaks */
-      search_char = strchr(line, '\r');
-      if (search_char)
-         *search_char = '\0';
-      search_char = strchr(line, '\n');
-      if (search_char)
-         *search_char = '\0';
-
-      if (line[0] == '\0')
-         continue;
-      /* The name is built in the disk list's own entry */
-      if (!(name = retro_disks_slot()))
-         break;
 
       /* Try it as a relative path first */
-      snprintf(name, OSD_MAX_FILENAME, "%.*s%s", dir_len, filename, line);
+      if (dir_len && len + dir_len < OSD_MAX_FILENAME)
+      {
+         memmove(name + dir_len, name, len + 1);
+         memcpy(name, filename, dir_len);
+         if (osd_file_stat(name) != FILE_STAT_NOEXIST)
+         {
+            retro_disks_commit();
+            loaded_disks++;
+            continue;
+         }
+         memmove(name, name + dir_len, len + 1);
+      }
 
       /* Doesn't exist, try as an absolute path now */
       if (osd_file_stat(name) == FILE_STAT_NOEXIST)
-      {
-         strlcpy(name, line, OSD_MAX_FILENAME);
-
-         /* Give up */
-         if (osd_file_stat(name) == FILE_STAT_NOEXIST)
-            continue;
-      }
+         continue;
       retro_disks_commit();
       loaded_disks++;
    }
