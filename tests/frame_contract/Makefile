@@ -1,5 +1,5 @@
 # Frame contract, savestate determinism, input-across-load, PCG-8100 sound,
-# disk insertion and tape loading test, run by hand:
+# disk insertion, disk set and tape loading test, run by hand:
 #   make check
 # Builds the core, then links the test against the core's own objects.
 # Works on Linux and MSYS2 MINGW64.
@@ -38,7 +38,20 @@ check: $(TEST)
 	./$(TEST) disk frame_contract_disk.d88
 	cp frame_contract_disk.d88 frame_contract_disk
 	./$(TEST) disk frame_contract_disk
+	{ head -c 28 /dev/zero; printf '\260\122\005\000'; head -c 348816 /dev/zero; } > frame_contract_disk_set.d88
 	rm -f frame_contract_disk.d88 frame_contract_disk
+	cp frame_contract_disk_set.d88 "fc set (Disk A).d88"
+	cp frame_contract_disk_set.d88 "fc set (Disk B).d88"
+	cp frame_contract_disk_set.d88 "fc set (Disk C).d88"
+	./$(TEST) diskset "./fc set (Disk A).d88" "fc set (Disk B).d88"
+	cp frame_contract_disk_set.d88 "fc two (Disk 1 of 2).d88"
+	cp frame_contract_disk_set.d88 "fc two (Disk 2 of 2).d88"
+	./$(TEST) diskset "./fc two (Disk 1 of 2).d88" "fc two (Disk 2 of 2).d88"
+	cp frame_contract_disk_set.d88 "fc one (Disk 1).d88"
+	./$(TEST) diskset "./fc one (Disk 1).d88" -
+	./$(TEST) diskset "./fc set (Disk B).d88" -
+	./$(TEST) diskset "./$$(printf 'p%.0s/' $$(seq 600))fc set (Disk A).d88" -
+	rm -f frame_contract_disk_set.d88 "fc set (Disk "?").d88" "fc two (Disk "?" of 2).d88" "fc one (Disk 1).d88" fc*.srm
 	head -c 8192 /dev/zero > frame_contract_tape.cmt
 	./$(TEST) tape frame_contract_tape.cmt
 	rm -f frame_contract_tape.cmt

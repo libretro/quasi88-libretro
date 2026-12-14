@@ -16,6 +16,9 @@
  *         load counter both end frames
  *   disk  a disk image is inserted (path given as the next argument): its
  *         save file must be created as <name without extension>.srm
+ *   diskset  a disk image named as the first of a set is loaded (path,
+ *         then the name expected in drive 2, or - for none): drive 1
+ *         must hold the image given and drive 2 the one expected
  *   tape  a tape image is loaded (path given as the next argument): the
  *         typed load must run one VSYNC per retro_run, with the core
  *         asking the frontend to fast-forward while the tape is read and
@@ -45,6 +48,7 @@ extern int dual_cpu_count;
 extern unsigned char key_scan[0x10];
 extern unsigned char *main_rom;
 extern unsigned char *main_rom_n;
+extern char file_disk[2][1024];
 
 void __real_retro_disks_start(retro_environment_t cb, bool is_first_drive);
 void __real_retro_disks_cycle(retro_environment_t cb, bool right);
@@ -545,6 +549,24 @@ static int disk_scenario(const char *image)
    return 1;
 }
 
+static int diskset_scenario(const char *image, const char *expect)
+{
+   const char *in2 = strrchr(file_disk[1], '/');
+
+   in2 = in2 ? in2 + 1 : file_disk[1];
+   if (strcmp(file_disk[0], image) && strlen(image) < sizeof(file_disk[0]))
+   {
+      printf("FAIL diskset: drive 1 holds \"%s\", expected \"%s\"\n", file_disk[0], image);
+      return 0;
+   }
+   if (!strcmp(expect, "-") ? file_disk[1][0] != '\0' : strcmp(in2, expect) != 0)
+   {
+      printf("FAIL diskset: drive 2 holds \"%s\", expected \"%s\"\n", file_disk[1], expect);
+      return 0;
+   }
+   return 1;
+}
+
 int main(int argc, char **argv)
 {
    struct retro_system_av_info av;
@@ -558,10 +580,11 @@ int main(int argc, char **argv)
       scenario = argv[1];
    if ((strcmp(scenario, "boot") && strcmp(scenario, "main") && strcmp(scenario, "dual")
          && strcmp(scenario, "input") && strcmp(scenario, "disk") && strcmp(scenario, "tape")
-         && strcmp(scenario, "pcg"))
-         || ((!strcmp(scenario, "disk") || !strcmp(scenario, "tape")) && argc < 3))
+         && strcmp(scenario, "pcg") && strcmp(scenario, "diskset"))
+         || ((!strcmp(scenario, "disk") || !strcmp(scenario, "tape")) && argc < 3)
+         || (!strcmp(scenario, "diskset") && argc < 4))
    {
-      printf("usage: %s boot|main|dual|input|pcg|disk <image>|tape <image>\n", argv[0]);
+      printf("usage: %s boot|main|dual|input|pcg|disk <image>|diskset <image> <drive 2 name or ->|tape <image>\n", argv[0]);
       return 2;
    }
 
@@ -585,6 +608,24 @@ int main(int argc, char **argv)
       for (i = 0; i < 60; i++)
          retro_run();
       ok = disk_scenario(argv[2]) && state_bytes_stable();
+      retro_unload_game();
+      retro_deinit();
+      printf("%s %s %s\n", ok ? "PASS" : "FAIL", scenario, argv[2]);
+      return ok ? 0 : 1;
+   }
+   if (!strcmp(scenario, "diskset"))
+   {
+      struct retro_game_info info;
+      memset(&info, 0, sizeof(info));
+      info.path = argv[2];
+      if (!retro_load_game(&info))
+      {
+         printf("FAIL: retro_load_game %s\n", argv[2]);
+         return 1;
+      }
+      ok = diskset_scenario(argv[2], argv[3]);
+      for (i = 0; i < 2; i++)
+         retro_run();
       retro_unload_game();
       retro_deinit();
       printf("%s %s %s\n", ok ? "PASS" : "FAIL", scenario, argv[2]);
