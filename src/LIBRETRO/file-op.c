@@ -759,9 +759,12 @@ int osd_path_join(const char *dir, const char *file, char path[], int size)
 
 int osd_file_stat(const char *pathname)
 {
-   if (!path_is_valid(pathname))
+   /* One stat answers both questions */
+   int flags = path_stat(pathname);
+
+   if (!(flags & RETRO_VFS_STAT_IS_VALID))
        return FILE_STAT_NOEXIST;
-   else if (path_is_directory(pathname))
+   else if (flags & RETRO_VFS_STAT_IS_DIRECTORY)
        return FILE_STAT_DIR;
    return FILE_STAT_FILE;
 }
