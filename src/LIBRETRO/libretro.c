@@ -657,40 +657,46 @@ static void autotype_load(const struct autotype_state *in)
 
 /* A PC-8801 has two drives, and a game on several disks can want its second
  * disk in drive 2 from the start, as it gets from an M3U. The first disk of a
- * set named "(Disk A)" or "(Disk 1)" brings the others along by name. */
-static bool load_disk_set(const char *path)
+ * set named "(Disk A)" or "(Disk 1)" brings the others along by name. Each
+ * name is written straight into the disk list, the next one stepped from the
+ * one before. */
+static void load_disk_set(const char *path)
 {
-   char name[OSD_MAX_FILENAME];
+   char *name       = retro_disks_slot();
    const char *mark = strstr(path_basename(path), "(Disk ");
+   size_t len;
    size_t at;
    char first;
    char last;
    char disk;
 
+   if (!name)
+      return;
+   /* A name cut short can't be opened, nor its disk letter stepped */
+   if ((len = strlcpy(name, path, OSD_MAX_FILENAME)) >= OSD_MAX_FILENAME)
+      return;
+   retro_disks_commit();
    if (!mark)
-      return false;
+      return;
    at    = (size_t)(mark - path) + strlen("(Disk ");
    first = path[at];
    if ((first != 'A' && first != '1') || (path[at + 1] != ')' && path[at + 1] != ' '))
-      return false;
-   /* The disk letter is rewritten in place, so it must be in the copy */
-   if (strlcpy(name, path, sizeof(name)) >= sizeof(name))
-      return false;
-   name[at] = first + 1;
-   if (!filestream_exists(name))
-      return false;
+      return;
 
-   retro_disks_append(path);
-   retro_disks_append(name);
    last = (first == 'A') ? 'Z' : '9';
-   for (disk = first + 2; disk <= last; disk++)
+   for (disk = first + 1; disk <= last; disk++)
    {
-      name[at] = disk;
-      if (!filestream_exists(name) || !retro_disks_append(name))
+      char *next = retro_disks_slot();
+
+      if (!next)
          break;
+      memcpy(next, name, len + 1);
+      next[at] = disk;
+      if (!filestream_exists(next))
+         break;
+      retro_disks_commit();
+      name = next;
    }
-   retro_disks_ready();
-   return true;
 }
 
 static bool is_tape(const char *path)
@@ -1191,16 +1197,12 @@ void retro_reset(void)
 
 static bool load_m3u(const char *filename)
 {
-   char basedir[OSD_MAX_FILENAME];
+   /* Entries are tried relative to the M3U's folder first */
+   int dir_len = (int)(path_basename(filename) - filename);
    char line[OSD_MAX_FILENAME];
-   char name[OSD_MAX_FILENAME];
    char *search_char;
    uint8_t loaded_disks = 0;
    OSD_FILE *playlist_file;
-
-   /* Get directory the M3U was loaded from */
-   strcpy(basedir, filename);
-   path_basedir(basedir);
 
    playlist_file = osd_fopen(0, filename, "r");
    /* Couldn't open the specified M3U */
@@ -1209,6 +1211,8 @@ static bool load_m3u(const char *filename)
 
    while (osd_fgets(line, sizeof(line), playlist_file))
    {
+      char *name;
+
       /* Commented line */
       if (line[0] == '#')
          continue;
@@ -1221,23 +1225,26 @@ static bool load_m3u(const char *filename)
       if (search_char)
          *search_char = '\0';
 
-      if (line[0] != '\0')
+      if (line[0] == '\0')
+         continue;
+      /* The name is built in the disk list's own entry */
+      if (!(name = retro_disks_slot()))
+         break;
+
+      /* Try it as a relative path first */
+      snprintf(name, OSD_MAX_FILENAME, "%.*s%s", dir_len, filename, line);
+
+      /* Doesn't exist, try as an absolute path now */
+      if (osd_file_stat(name) == FILE_STAT_NOEXIST)
       {
-         /* Try it as a relative path first */
-         snprintf(name, sizeof(name), "%s%s", basedir, line);
+         strlcpy(name, line, OSD_MAX_FILENAME);
 
-         /* Doesn't exist, try as an absolute path now */
+         /* Give up */
          if (osd_file_stat(name) == FILE_STAT_NOEXIST)
-         {
-            strncpy(name, line, sizeof(name));
-
-            /* Give up */
-            if (osd_file_stat(name) == FILE_STAT_NOEXIST)
-               continue;
-         }
-         retro_disks_append(name);
-         loaded_disks++;
+            continue;
       }
+      retro_disks_commit();
+      loaded_disks++;
    }
    osd_fclose(playlist_file);
    retro_disks_ready();
@@ -1273,11 +1280,8 @@ bool retro_load_game(const struct retro_game_info *info)
       else
       {
          autotype_plan(info->path, false);
-         if (!load_disk_set(info->path))
-         {
-            retro_disks_append(info->path);
-            quasi88_disk_insert(DRIVE_1, info->path, 0, 0);
-         }
+         load_disk_set(info->path);
+         retro_disks_ready();
       }
    }
    apply_braces();
