@@ -766,7 +766,7 @@ static void load_disk_set(const char *path)
          break;
       memcpy(next, name, len + 1);
       next[at] = disk;
-      if (!filestream_exists(next))
+      if (osd_file_stat(next) != FILE_STAT_FILE)
          break;
       retro_disks_commit();
       name = next;
