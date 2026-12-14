@@ -1099,53 +1099,51 @@ static void init_variables(void)
       rumble_enabled = (!strcmp(var.value, "disabled")) ? false : true;
 }
 
+/* Each name a ROM goes by is looked for in the download (core assets)
+ * folder, then system/quasi88, then the system folder itself; the first
+ * that opens and reads is taken. */
 static bool load_system_file(uint8_t bios_index, byte *rom_data, uint32_t rom_size)
 {
-   char filename[256];
    char rom_filename[OSD_MAX_FILENAME];
    uint8_t i;
+   uint8_t where;
 
    for (i = 0; i < 4; i++)
    {
-      if (string_is_empty(bios_filenames[bios_index][i]))
+      const char *rom_name = bios_filenames[bios_index][i];
+
+      if (string_is_empty(rom_name))
          continue;
 
-      strncpy(filename, bios_filenames[bios_index][i], sizeof(filename) - 1);
-
-      /* Look in the download directory first... */
-      if (!filestream_exists(rom_filename) && !string_is_empty(download_dir))
-         snprintf(rom_filename, sizeof(rom_filename), "%s%c%s", download_dir, SLASH, filename);
-
-      /* ...then try system/quasi88... */
-      if (!string_is_empty(system_dir))
-         snprintf(rom_filename, sizeof(rom_filename), "%s%cquasi88%c%s", system_dir, SLASH, SLASH, filename);
-
-      /* ...then the system folder itself. */
-      if (!filestream_exists(rom_filename) && !string_is_empty(system_dir))
-         snprintf(rom_filename, sizeof(rom_filename), "%s%c%s", system_dir, SLASH, filename);
-
-      /* File still wasn't found, give up */
-      if (!filestream_exists(rom_filename))
+      for (where = 0; where < 3; where++)
       {
+         RFILE *file;
+         int64_t got;
+
+         if (where == 0 && !string_is_empty(download_dir))
+            snprintf(rom_filename, sizeof(rom_filename), "%s%c%s", download_dir, SLASH, rom_name);
+         else if (where == 1 && !string_is_empty(system_dir))
+            snprintf(rom_filename, sizeof(rom_filename), "%s%cquasi88%c%s", system_dir, SLASH, SLASH, rom_name);
+         else if (where == 2 && !string_is_empty(system_dir))
+            snprintf(rom_filename, sizeof(rom_filename), "%s%c%s", system_dir, SLASH, rom_name);
+         else
+            continue;
+
+         if (!(file = filestream_open(rom_filename, RETRO_VFS_FILE_ACCESS_READ, RETRO_VFS_FILE_ACCESS_HINT_NONE)))
+            continue;
+         got = filestream_read(file, rom_data, rom_size);
+         filestream_close(file);
+         /* A folder of that name opens on some systems but can't be read */
+         if (got <= 0)
+            continue;
          if (log_cb)
-            log_cb(RETRO_LOG_ERROR, "[QUASI88]: Couldn't find %s\n", filename);
+            log_cb(RETRO_LOG_INFO, "[QUASI88]: Loaded %s (0x%08X)\n", rom_filename, rom_size);
+         return true;
       }
-      else
-      {
-         RFILE *file = filestream_open(rom_filename, RETRO_VFS_FILE_ACCESS_READ, RETRO_VFS_FILE_ACCESS_HINT_NONE);
-
-         if (file)
-         {
-            filestream_read(file, rom_data, rom_size);
-            filestream_close(file);
-            if (log_cb)
-               log_cb(RETRO_LOG_INFO, "[QUASI88]: Loaded %s (0x%08X)\n", rom_filename, rom_size);
-
-            return true;
-         }
-      }
+      if (log_cb)
+         log_cb(RETRO_LOG_ERROR, "[QUASI88]: Couldn't find %s\n", rom_name);
    }
-  
+
    return false;
 }
 
