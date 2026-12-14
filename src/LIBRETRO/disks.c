@@ -47,9 +47,17 @@ void retro_disks_init()
  * when retro_disks_commit() is called. */
 char *retro_disks_slot(void)
 {
-   if (swap.count >= MAX_DISK_COUNT)
+   return retro_disks_slot_ahead(0);
+}
+
+/* The name buffer of the entry that many past the next one, so entries
+ * found out of order can be written where they will end up; they join
+ * the list, in order, as each is committed. */
+char *retro_disks_slot_ahead(unsigned ahead)
+{
+   if (swap.count + ahead >= MAX_DISK_COUNT)
       return NULL;
-   return retro_disks[swap.count].filename;
+   return retro_disks[swap.count + ahead].filename;
 }
 
 void retro_disks_commit(void)

@@ -4,6 +4,7 @@
 
 #include <libretro.h>
 #include <file/file_path.h>
+#include <retro_dirent.h>
 #include <streams/file_stream.h>
 #include <string/stdstring.h>
 
@@ -655,6 +656,78 @@ static void autotype_load(const struct autotype_state *in)
       quasi88_key(autotype_held, 1);
 }
 
+/* Disks of a set whose names go on past the disk number in other ways, as
+ * "(Disk 1 of 2)(Program)" and "(Disk 2 of 2)(Data)", are found by listing
+ * the folder once. A name matches when it starts as the first disk's does
+ * up to the disk number, carries on as it does up to the ')' closing it
+ * and has the same extension; of several matches for one disk the
+ * shortest, then the first in byte order, is taken (an "[a]" or "[b]"
+ * alternate dump loses to the plain one). Each match is written into the
+ * disk list entry it will take, and the entries join the list in order
+ * up to the first disk missing. */
+static void load_disk_set_scan(char *name, size_t dir_len, size_t at,
+      char first, char last)
+{
+   uint16_t set_scan_len[MAX_DISK_COUNT];
+   const char *set_base = name + dir_len;
+   const char *set_ext  = path_get_extension(set_base);
+   size_t set_prefix    = at - dir_len;
+   size_t set_key       = 1;
+   size_t set_cut       = (dir_len > 1) ? dir_len - 1 : dir_len;
+   char set_cut_char    = name[set_cut];
+   struct RDIR *set_dir;
+   unsigned disk;
+
+   while (set_base[set_prefix + set_key] && set_base[set_prefix + set_key] != ')')
+      set_key++;
+   if (!set_base[set_prefix + set_key])
+      return;
+   memset(set_scan_len, 0, sizeof(set_scan_len));
+
+   /* The folder is opened from the first disk's own path, cut short in
+    * place at its last separator (kept for a root) and restored after */
+   name[set_cut] = '\0';
+   set_dir       = retro_opendir(dir_len ? name : ".");
+   name[set_cut] = set_cut_char;
+   if (!set_dir)
+      return;
+
+   while (retro_readdir(set_dir))
+   {
+      const char *entry = retro_dirent_get_name(set_dir);
+      size_t entry_len;
+      char *slot;
+
+      if (!entry || strncmp(entry, set_base, set_prefix))
+         continue;
+      if (entry[set_prefix] <= first || entry[set_prefix] > last)
+         continue;
+      /* The disk's tail up to ')', from the character after its number */
+      if (strncmp(entry + set_prefix + 1, set_base + set_prefix + 1, set_key))
+         continue;
+      if (!string_is_equal_noncase(path_get_extension(entry), set_ext))
+         continue;
+      disk      = (unsigned)(entry[set_prefix] - first);
+      entry_len = strlen(entry);
+      if (     disk >= MAX_DISK_COUNT
+            || dir_len + entry_len >= OSD_MAX_FILENAME
+            || !(slot = retro_disks_slot_ahead(disk - 1)))
+         continue;
+      if (set_scan_len[disk]
+            && (entry_len > set_scan_len[disk]
+               || (entry_len == set_scan_len[disk]
+                  && strcmp(entry, slot + dir_len) >= 0)))
+         continue;
+      memcpy(slot, name, dir_len);
+      memcpy(slot + dir_len, entry, entry_len + 1);
+      set_scan_len[disk] = (uint16_t)entry_len;
+   }
+   retro_closedir(set_dir);
+
+   for (disk = 1; disk < MAX_DISK_COUNT && set_scan_len[disk]; disk++)
+      retro_disks_commit();
+}
+
 /* A PC-8801 has two drives, and a game on several disks can want its second
  * disk in drive 2 from the start, as it gets from an M3U. The first disk of a
  * set named "(Disk A)" or "(Disk 1)" brings the others along by name. Each
@@ -664,6 +737,7 @@ static void load_disk_set(const char *path)
 {
    char *name       = retro_disks_slot();
    const char *mark = strstr(path_basename(path), "(Disk ");
+   size_t dir_len;
    size_t len;
    size_t at;
    char first;
@@ -696,6 +770,13 @@ static void load_disk_set(const char *path)
          break;
       retro_disks_commit();
       name = next;
+   }
+
+   /* No second disk by the same name: look for one tagged differently */
+   if (disk == first + 1)
+   {
+      dir_len = (size_t)(path_basename(path) - path);
+      load_disk_set_scan(name, dir_len, at, first, last);
    }
 }
 
@@ -1425,10 +1506,21 @@ void retro_set_environment(retro_environment_t cb)
    libretro_set_core_options(environ_cb,
                              &libretro_supports_option_categories);
 
-   vfs_interface_info.required_interface_version = FILESTREAM_REQUIRED_VFS_VERSION;
+   /* Folders are listed through the frontend too when it can */
+   vfs_interface_info.required_interface_version = DIRENT_REQUIRED_VFS_VERSION;
    vfs_interface_info.iface = NULL;
-   if (cb(RETRO_ENVIRONMENT_GET_VFS_INTERFACE, &vfs_interface_info)) {
-     filestream_vfs_init(&vfs_interface_info);
+   if (cb(RETRO_ENVIRONMENT_GET_VFS_INTERFACE, &vfs_interface_info))
+   {
+      filestream_vfs_init(&vfs_interface_info);
+      path_vfs_init(&vfs_interface_info);
+      dirent_vfs_init(&vfs_interface_info);
+   }
+   else
+   {
+      vfs_interface_info.required_interface_version = FILESTREAM_REQUIRED_VFS_VERSION;
+      vfs_interface_info.iface = NULL;
+      if (cb(RETRO_ENVIRONMENT_GET_VFS_INTERFACE, &vfs_interface_info))
+         filestream_vfs_init(&vfs_interface_info);
    }
 }
 

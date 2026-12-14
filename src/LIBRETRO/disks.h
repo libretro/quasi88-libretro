@@ -30,6 +30,7 @@ typedef struct drive_swap_t
 void retro_disks_init  ();
 bool retro_disks_append(const char *new_filename);
 char *retro_disks_slot  (void);
+char *retro_disks_slot_ahead(unsigned ahead);
 void retro_disks_commit (void);
 void retro_disks_cycle (retro_environment_t cb, bool right);
 void retro_disks_ready ();
