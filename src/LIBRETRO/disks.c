@@ -3,7 +3,6 @@
 #include <string/stdstring.h>
 #include <vfs/vfs_implementation.h>
 #include <compat/msvc.h>
-#include <wchar.h>
 
 #include "quasi88.h"
 #include "drive.h"
@@ -23,16 +22,14 @@ void disk_display_message(retro_environment_t cb)
       bool    is_first_drive = swap.state == DRIVE_1;
       char    drive_id       = is_first_drive ? '1' : '2';
       int8_t *index          = is_first_drive ? &swap.index_a : &swap.index_b;
-      wchar_t msg[OSD_MAX_FILENAME];
+      char    msg[OSD_MAX_FILENAME + 16];
       struct  retro_message rmsg;
 
-      if (*index == NO_DISK)
-         snprintf((char*)msg, 2048, "Drive %c: %s", drive_id, "No disk");
-      else
-         snprintf((char*)msg, 2048, "Drive %c: %s", drive_id, retro_disks[*index].basename);
+      snprintf(msg, sizeof(msg), "Drive %c: %s", drive_id,
+            (*index == NO_DISK) ? "No disk" : retro_disks[*index].basename);
 
       rmsg.frames = MESSAGE_DISPLAY_FRAMES;
-      rmsg.msg = (const char*)msg;
+      rmsg.msg = msg;
       cb(RETRO_ENVIRONMENT_SET_MESSAGE, &rmsg);
    }
 }
