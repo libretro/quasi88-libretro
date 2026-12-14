@@ -241,24 +241,27 @@ OSD_FILE *osd_fopen(int type, const char *path, const char *mode)
 					   return NULL;
 			   }
 			   current_stream->mode = retro_mode;
-			   snprintf(current_stream->path, OSD_MAX_FILENAME, "%s", path);
+			   strlcpy(current_stream->path, path, OSD_MAX_FILENAME);
 			   current_stream->type = type;
 
 			   /* Set up diff file if the loaded file is a disk */
 			   if (type == FTYPE_DISK && !save_to_disk_image)
 			   {
 				   char save_name[OSD_MAX_FILENAME];
-				   char temp_name[OSD_MAX_FILENAME];
+				   const char *save_stem = path_basename(path);
+				   const char *save_dot  = strrchr(save_stem, '.');
+				   int save_stem_len     = save_dot ? (int)(save_dot - save_stem) : (int)strlen(save_stem);
 
-				   strlcpy(temp_name, path_basename(path), sizeof(temp_name));
-				   path_remove_extension(temp_name);
-				   snprintf(save_name, OSD_MAX_FILENAME, "%s%c%s.srm", save_path, SLASH, temp_name);
+				   /* The disk's name without its extension, taken where it is */
+				   snprintf(save_name, OSD_MAX_FILENAME, "%s%c%.*s.srm", save_path, SLASH, save_stem_len, save_stem);
 
 				   /* Create diff file if it does not already exist */
-				   if (osd_file_stat(save_name) != FILE_STAT_FILE)
-					   filestream_write_file(save_name, "", 0);
-
 				   current_stream->sfp = filestream_open(save_name, retro_mode, 0);
+				   if (!current_stream->sfp && osd_file_stat(save_name) == FILE_STAT_NOEXIST)
+				   {
+					   filestream_write_file(save_name, "", 0);
+					   current_stream->sfp = filestream_open(save_name, retro_mode, 0);
+				   }
 			   }
 
 			   if (retro_mode & RETRO_VFS_FILE_ACCESS_UPDATE_EXISTING)
