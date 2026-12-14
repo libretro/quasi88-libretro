@@ -16,9 +16,10 @@
  *         load counter both end frames
  *   disk  a disk image is inserted (path given as the next argument): its
  *         save file must be created as <name without extension>.srm
- *   diskset  a disk image named as the first of a set is loaded (path,
- *         then the name expected in drive 2, or - for none): drive 1
- *         must hold the image given and drive 2 the one expected
+ *   diskset  a disk image named as the first of a set, or an M3U, is
+ *         loaded (path, then the name expected in drive 2, or - for
+ *         none): drive 1 must hold the image given (for an M3U, a disk)
+ *         and drive 2 the one expected
  *   tape  a tape image is loaded (path given as the next argument): the
  *         typed load must run one VSYNC per retro_run, with the core
  *         asking the frontend to fast-forward while the tape is read and
@@ -552,9 +553,12 @@ static int disk_scenario(const char *image)
 static int diskset_scenario(const char *image, const char *expect)
 {
    const char *in2 = strrchr(file_disk[1], '/');
+   const char *ext = strrchr(image, '.');
 
    in2 = in2 ? in2 + 1 : file_disk[1];
-   if (strcmp(file_disk[0], image) && strlen(image) < sizeof(file_disk[0]))
+   /* An M3U's first entry, not the M3U, goes in drive 1 */
+   if (ext && !strcmp(ext, ".m3u") ? !file_disk[0][0]
+         : strcmp(file_disk[0], image) && strlen(image) < sizeof(file_disk[0]))
    {
       printf("FAIL diskset: drive 1 holds \"%s\", expected \"%s\"\n", file_disk[0], image);
       return 0;
