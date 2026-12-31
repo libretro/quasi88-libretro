@@ -131,7 +131,6 @@ static int       frames                         = 0;
 static bool     *key_buffer                     = NULL;
 static bool     *pad_buffer                     = NULL;
 static bool      rumble_enabled                 = true;
-static char      download_dir[OSD_MAX_FILENAME] = { '\0' };
 static char      system_dir[OSD_MAX_FILENAME]   = { '\0' };
 
 static void handle_key(uint8_t key, uint16_t retro_key)
@@ -1099,50 +1098,48 @@ static void init_variables(void)
       rumble_enabled = (!strcmp(var.value, "disabled")) ? false : true;
 }
 
-/* Each name a ROM goes by is looked for in the download (core assets)
- * folder, then system/quasi88, then the system folder itself; the first
- * that opens and reads is taken. */
+/* Look for any of a ROM's known names in system/quasi88 first, then fall
+ * back to the system folder itself; the first that opens and reads is taken. */
 static bool load_system_file(uint8_t bios_index, byte *rom_data, uint32_t rom_size)
 {
    char rom_filename[OSD_MAX_FILENAME];
-   uint8_t i;
    uint8_t where;
+   uint8_t i;
 
-   for (i = 0; i < 4; i++)
+   if (!string_is_empty(system_dir))
    {
-      const char *rom_name = bios_filenames[bios_index][i];
-
-      if (string_is_empty(rom_name))
-         continue;
-
-      for (where = 0; where < 3; where++)
+      for (where = 0; where < 2; where++)
       {
-         RFILE *file;
-         int64_t got;
+         for (i = 0; i < 4; i++)
+         {
+            const char *rom_name = bios_filenames[bios_index][i];
+            RFILE *file;
+            int64_t got;
 
-         if (where == 0 && !string_is_empty(download_dir))
-            snprintf(rom_filename, sizeof(rom_filename), "%s%c%s", download_dir, SLASH, rom_name);
-         else if (where == 1 && !string_is_empty(system_dir))
-            snprintf(rom_filename, sizeof(rom_filename), "%s%cquasi88%c%s", system_dir, SLASH, SLASH, rom_name);
-         else if (where == 2 && !string_is_empty(system_dir))
-            snprintf(rom_filename, sizeof(rom_filename), "%s%c%s", system_dir, SLASH, rom_name);
-         else
-            continue;
+            if (string_is_empty(rom_name))
+               continue;
 
-         if (!(file = filestream_open(rom_filename, RETRO_VFS_FILE_ACCESS_READ, RETRO_VFS_FILE_ACCESS_HINT_NONE)))
-            continue;
-         got = filestream_read(file, rom_data, rom_size);
-         filestream_close(file);
-         /* A folder of that name opens on some systems but can't be read */
-         if (got <= 0)
-            continue;
-         if (log_cb)
-            log_cb(RETRO_LOG_INFO, "[QUASI88]: Loaded %s (0x%08X)\n", rom_filename, rom_size);
-         return true;
+            if (where == 0)
+               snprintf(rom_filename, sizeof(rom_filename), "%s%cquasi88%c%s", system_dir, SLASH, SLASH, rom_name);
+            else
+               snprintf(rom_filename, sizeof(rom_filename), "%s%c%s", system_dir, SLASH, rom_name);
+
+            if (!(file = filestream_open(rom_filename, RETRO_VFS_FILE_ACCESS_READ, RETRO_VFS_FILE_ACCESS_HINT_NONE)))
+               continue;
+            got = filestream_read(file, rom_data, rom_size);
+            filestream_close(file);
+            /* A folder of that name opens on some systems but can't be read */
+            if (got <= 0)
+               continue;
+            if (log_cb)
+               log_cb(RETRO_LOG_INFO, "[QUASI88]: Loaded %s (0x%08X)\n", rom_filename, rom_size);
+            return true;
+         }
       }
-      if (log_cb)
-         log_cb(RETRO_LOG_ERROR, "[QUASI88]: Couldn't find %s\n", rom_name);
    }
+
+   if (log_cb)
+      log_cb(RETRO_LOG_ERROR, "[QUASI88]: Couldn't find %s\n", bios_filenames[bios_index][0]);
 
    return false;
 }
@@ -1191,14 +1188,6 @@ void retro_init(void)
    }
    else
       snprintf(system_dir, sizeof(system_dir), "%s", dir);
-
-   if (!environ_cb(RETRO_ENVIRONMENT_GET_CORE_ASSETS_DIRECTORY, &dir))
-   {
-      if (log_cb)
-         log_cb(RETRO_LOG_ERROR, "[QUASI88]: Couldn't find download dir\n");
-   }
-   else
-      snprintf(download_dir, sizeof(download_dir), "%s", dir);
 
    memory_allocate();
 
