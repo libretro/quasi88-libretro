@@ -20,9 +20,9 @@
  *         loaded (path, then the name expected in drive 2, or - for
  *         none): drive 1 must hold the image given (for an M3U, a disk)
  *         and drive 2 the one expected
- *   rom   the main ROM is looked for in the folders named by FC_ASSETS_DIR
- *         and FC_SYSTEM_DIR: its first byte must be the one given (hex),
- *         telling which copy was taken
+ *   rom   the main ROM is looked for in the folder named by FC_SYSTEM_DIR:
+ *         its first byte must be the one given (hex), telling which copy
+ *         was taken
  *   tape  a tape image is loaded (path given as the next argument): the
  *         typed load must run one VSYNC per retro_run, with the core
  *         asking the frontend to fast-forward while the tape is read and
@@ -136,9 +136,6 @@ static bool env_cb(unsigned cmd, void *data)
    {
       case RETRO_ENVIRONMENT_GET_SYSTEM_DIRECTORY:
          *(const char**)data = getenv("FC_SYSTEM_DIR") ? getenv("FC_SYSTEM_DIR") : ".";
-         return true;
-      case RETRO_ENVIRONMENT_GET_CORE_ASSETS_DIRECTORY:
-         *(const char**)data = getenv("FC_ASSETS_DIR") ? getenv("FC_ASSETS_DIR") : ".";
          return true;
       case RETRO_ENVIRONMENT_GET_SAVE_DIRECTORY:
          *(const char**)data = ".";
